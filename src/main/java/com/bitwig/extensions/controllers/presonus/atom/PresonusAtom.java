@@ -87,6 +87,8 @@ public class PresonusAtom extends ControllerExtension
 
    private final static int LAUNCHER_SCENES = 16;
 
+   private final static int SCALE_ROOT_NOTE = 0; // C
+
    private static final Color WHITE = Color.fromRGB(1, 1, 1);
 
    private static final Color BLACK = Color.fromRGB(0, 0, 0);
@@ -148,9 +150,9 @@ public class PresonusAtom extends ControllerExtension
       mCursorDevice = mCursorTrack.createCursorDevice("ATOM", "Atom", 0,
          CursorDeviceFollowMode.FIRST_INSTRUMENT);
 
-      mRemoteControls = mCursorDevice.createCursorRemoteControlsPage(4);
+      mRemoteControls = mCursorDevice.createCursorRemoteControlsPage(8);
       mRemoteControls.setHardwareLayout(HardwareControlType.ENCODER, 4);
-      for (int i = 0; i < 4; ++i)
+      for (int i = 0; i < 8; ++i)
          mRemoteControls.getParameter(i).setIndication(true);
 
       mTransport = host.createTransport();
@@ -188,6 +190,7 @@ public class PresonusAtom extends ControllerExtension
       mCursorTrack.playingNotes().addValueObserver(notes -> mPlayingNotes = notes);
 
       mDrumPadBank = mCursorDevice.createDrumPadBank(16);
+      mDrumPadBank.scrollPosition().set(36);
       mDrumPadBank.exists().markInterested();
       mCursorTrack.color().markInterested();
 
@@ -352,6 +355,7 @@ public class PresonusAtom extends ControllerExtension
       mLauncherClipsLayer = createLayer("Launcher Clips");
       mNoteRepeatLayer = createLayer("Note Repeat");
       mNoteRepeatShiftLayer = createLayer("Note Repeat Shift");
+      mEncoderShiftLayer = createLayer("Encoder Shift");
 
       initBaseLayer();
       initStepsLayer();
@@ -360,6 +364,7 @@ public class PresonusAtom extends ControllerExtension
       initLauncherClipsLayer();
       initNoteRepeatLayer();
       initNoteRepeatShiftLayer();
+      initEncoderShiftLayer();
 
       // DebugUtilities.createDebugLayer(mLayers, mHardwareSurface).activate();
    }
@@ -390,10 +395,35 @@ public class PresonusAtom extends ControllerExtension
             mTransport.isArrangerRecordEnabled().toggle();
       }, mTransport.isArrangerRecordEnabled());
 
-      mBaseLayer.bindToggle(mUpButton, mCursorTrack.selectPreviousAction(), mCursorTrack.hasPrevious());
-      mBaseLayer.bindToggle(mDownButton, mCursorTrack.selectNextAction(), mCursorTrack.hasNext());
-      mBaseLayer.bindToggle(mLeftButton, mCursorDevice.selectPreviousAction(), mCursorDevice.hasPrevious());
-      mBaseLayer.bindToggle(mRightButton, mCursorDevice.selectNextAction(), mCursorDevice.hasNext());
+      mBaseLayer.bindToggle(mUpButton, () -> {
+         if (mShift)
+            transposePads(4);
+         else
+            mCursorTrack.selectPrevious();
+      }, mCursorTrack.hasPrevious());
+      mBaseLayer.bindToggle(mDownButton, () -> {
+         if (mShift)
+            transposePads(-4);
+         else
+            mCursorTrack.selectNext();
+      }, mCursorTrack.hasNext());
+      mBaseLayer.bindToggle(mLeftButton, () -> {
+         if (mShift)
+            transposePads(-1);
+         else
+            mCursorDevice.selectPrevious();
+      }, mCursorDevice.hasPrevious());
+      mBaseLayer.bindToggle(mRightButton, () -> {
+         if (mShift)
+            transposePads(1);
+         else
+            mCursorDevice.selectNext();
+      }, mCursorDevice.hasNext());
+
+      mBaseLayer.bindPressed(mZoomButton, () -> {
+         if (mShift)
+            resetPadTranspose();
+      });
 
       mBaseLayer.bindPressed(mSelectButton, () -> {
          if (mCursorClip.clipLauncherSlot().isRecording().get())
@@ -442,6 +472,9 @@ public class PresonusAtom extends ControllerExtension
 
          mBaseLayer.bind(encoder, parameter);
       }
+
+      mBaseLayer.bindIsPressed(mBankButton, pressed -> mEncoderShiftLayer.setIsActive(pressed));
+      mBaseLayer.bind(mEncoderShiftLayer::isActive, mBankButton);
 
       for (int i = 0; i < 16; i++)
       {
@@ -579,6 +612,17 @@ public class PresonusAtom extends ControllerExtension
       }
    }
 
+   private void initEncoderShiftLayer()
+   {
+      for (int i = 0; i < 4; i++)
+      {
+         final Parameter parameter = mRemoteControls.getParameter(i + 4);
+         final RelativeHardwareKnob encoder = mEncoders[i];
+
+         mEncoderShiftLayer.bind(encoder, parameter);
+      }
+   }
+
    private Color getStepsZoomPadColor(final int padIndex)
    {
       final int numStepPages = getNumStepPages();
@@ -634,7 +678,7 @@ public class PresonusAtom extends ControllerExtension
             return WHITE;
          }
 
-         final int playingNote = velocityForPlayingNote(padIndex);
+         final int playingNote = velocityForPlayingNote(36 + padIndex);
 
          if (playingNote > 0)
          {
@@ -682,6 +726,11 @@ public class PresonusAtom extends ControllerExtension
 
       if (!padBankExists)
       {
+         final int note = 36 + padIndex + mPadTranspose;
+
+         if (Math.floorMod(note, 12) == SCALE_ROOT_NOTE)
+            return null;
+
          drumPadColor = mCursorTrack.color().get();
       }
       else
@@ -694,7 +743,7 @@ public class PresonusAtom extends ControllerExtension
          drumPadColor = Color.fromRGB(red, green, blue);
       }
 
-      final int playing = velocityForPlayingNote(padIndex);
+      final int playing = velocityForPlayingNote(36 + padIndex + mPadTranspose);
 
       if (playing > 0)
       {
@@ -718,13 +767,13 @@ public class PresonusAtom extends ControllerExtension
       return new Layer(mLayers, name);
    }
 
-   private int velocityForPlayingNote(final int padIndex)
+   private int velocityForPlayingNote(final int note)
    {
       if (mPlayingNotes != null)
       {
          for (final PlayingNote playingNote : mPlayingNotes)
          {
-            if (playingNote.pitch() == 36 + padIndex)
+            if (playingNote.pitch() == note)
             {
                return playingNote.velocity();
             }
@@ -872,6 +921,51 @@ public class PresonusAtom extends ControllerExtension
       mEncoders[index] = encoder;
    }
 
+   private void transposePads(final int semitones)
+   {
+      mPadTranspose = Math.max(-36, Math.min(76, mPadTranspose + semitones));
+      updateDrumPadBank();
+      updateKeyTranslationTable();
+   }
+
+   private void resetPadTranspose()
+   {
+      mPadTranspose = 0;
+      updateDrumPadBank();
+      updateKeyTranslationTable();
+   }
+
+   private void updateDrumPadBank()
+   {
+      mDrumPadBank.scrollPosition().set(36 + mPadTranspose);
+   }
+
+   private void updateKeyTranslationTable()
+   {
+      final boolean shouldPlayDrums = !mStepsLayer.isActive() && !mNoteRepeatShiftLayer.isActive()
+         && !mLauncherClipsLayer.isActive() && !mStepsZoomLayer.isActive()
+         && !mStepsSetupLoopLayer.isActive();
+
+      if (!shouldPlayDrums)
+      {
+         mNoteInput.setKeyTranslationTable(NoteInputUtils.NO_NOTES);
+         return;
+      }
+
+      if (mPadTranspose == 0)
+      {
+         mNoteInput.setKeyTranslationTable(NoteInputUtils.ALL_NOTES);
+         return;
+      }
+
+      final Integer[] table = NoteInputUtils.ALL_NOTES.clone();
+
+      for (int i = 0; i < 16; i++)
+         table[36 + i] = 36 + i + mPadTranspose;
+
+      mNoteInput.setKeyTranslationTable(table);
+   }
+
    private void scrollKeys(final int delta)
    {
       mCurrentPadForSteps = (mCurrentPadForSteps + delta) & 0xf;
@@ -975,6 +1069,8 @@ public class PresonusAtom extends ControllerExtension
 
    private int mCurrentPageForSteps;
 
+   private int mPadTranspose;
+
    private HardwareSurface mHardwareSurface;
 
    private HardwareButton mShiftButton, mUpButton, mDownButton, mLeftButton, mRightButton, mSelectButton,
@@ -995,17 +1091,12 @@ public class PresonusAtom extends ControllerExtension
       {
          super.activeLayersChanged();
 
-         final boolean shouldPlayDrums = !mStepsLayer.isActive() && !mNoteRepeatShiftLayer.isActive()
-            && !mLauncherClipsLayer.isActive() && !mStepsZoomLayer.isActive()
-            && !mStepsSetupLoopLayer.isActive();
-
-         mNoteInput
-            .setKeyTranslationTable(shouldPlayDrums ? NoteInputUtils.ALL_NOTES : NoteInputUtils.NO_NOTES);
+         updateKeyTranslationTable();
       }
    };
 
    private Layer mBaseLayer, mStepsLayer, mLauncherClipsLayer, mNoteRepeatLayer, mNoteRepeatShiftLayer,
-      mStepsZoomLayer, mStepsSetupLoopLayer;
+      mStepsZoomLayer, mStepsSetupLoopLayer, mEncoderShiftLayer;
 
    private Arpeggiator mArpeggiator;
 

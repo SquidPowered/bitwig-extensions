@@ -35,3 +35,22 @@ java {
         archiveFileName = 'BitwigControllers.bwextension'
     }
 }
+
+sourceSets {
+    main {
+        java {
+            exclude 'com/bitwig/extensions/controllers/oxi/e16/**'
+        }
+        resources {
+            exclude 'Documentation/Controllers/Oxi/**'
+        }
+    }
+}
+
+processResources {
+    filesMatching('META-INF/services/com.bitwig.extension.ExtensionDefinition') {
+        filter { line ->
+            line.contains('com.bitwig.extensions.controllers.oxi.e16.') ? null : line
+        }
+    }
+}
