@@ -15,6 +15,7 @@ import com.bitwig.extension.controller.api.CursorTrack;
 import com.bitwig.extension.controller.api.DrumPad;
 import com.bitwig.extension.controller.api.DrumPadBank;
 import com.bitwig.extension.controller.api.Groove;
+import com.bitwig.extension.controller.api.NoteInput;
 import com.bitwig.extension.controller.api.PinnableCursorClip;
 import com.bitwig.extension.controller.api.SettableBooleanValue;
 import com.bitwig.extension.controller.api.SettableRangedValue;
@@ -127,7 +128,12 @@ public class SequencerLayer implements NoteHandler, SequencerSource {
         seqMode = globalState.getClipSeqMode();
         
         cursorTrack = viewControl.getCursorTrack();
-        cursorTrack.addNoteSource(midiProcessor.getNoteInput());
+        final NoteInput noteInput = midiProcessor.getNoteInput();
+        // The note input is directly routed to the cursor track. Exclude it from the
+        // 'All Ins' note source, otherwise notes would be delivered twice on tracks
+        // which use 'All Ins' as input.
+        noteInput.includeInAllInputs().set(false);
+        cursorTrack.addNoteSource(noteInput);
         
         clipState = createLauncherClipState();
         clipState.getNotesCursorClip().exists().markInterested();

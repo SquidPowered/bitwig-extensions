@@ -75,13 +75,13 @@ public class SlMk3ExtensionDefinition extends ControllerExtensionDefinition {
             list.add(new String[] {
                 "%s SL MkIII InControl".formatted(DEVICE_PORT), "%s SL MkIII MIDI".formatted(DEVICE_PORT)
             }, new String[] {
-                "%s SL MkIII InControl".formatted(DEVICE_PORT), "%S SL MkIII MIDI".formatted(DEVICE_PORT)
+                "%s SL MkIII InControl".formatted(DEVICE_PORT), "%s SL MkIII MIDI".formatted(DEVICE_PORT)
             });
         } else {
             list.add(new String[] {
                 "%s SL MkIII InCo".formatted(DEVICE_PORT), "%s SL MkIII MIDI".formatted(DEVICE_PORT)
             }, new String[] {
-                "%s SL MkIII InCo".formatted(DEVICE_PORT), "%S SL MkIII MIDI".formatted(DEVICE_PORT)
+                "%s SL MkIII InCo".formatted(DEVICE_PORT), "%s SL MkIII MIDI".formatted(DEVICE_PORT)
             });
         }
     }

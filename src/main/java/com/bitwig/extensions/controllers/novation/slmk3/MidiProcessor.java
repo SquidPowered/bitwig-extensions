@@ -50,11 +50,11 @@ public class MidiProcessor {
         this.midiIn = host.getMidiInPort(0);
         this.midiOut = host.getMidiOutPort(0);
         this.midiKeyOut = host.getMidiOutPort(1);
-        drumNoteInput = midiIn.createNoteInput("MIDI", "8F????", "9F????", "AF????");
+        drumNoteInput = midiIn.createNoteInput("Pads", "8F????", "9F????", "AF????");
         drumNoteInput.setShouldConsumeEvents(false);
         
         final MidiIn midiIn2 = host.getMidiInPort(1);
-        noteInput = midiIn2.createNoteInput("MIDI", "8?????", "9?????", "A?????", "B?????", "D?????", "E?????");
+        noteInput = midiIn2.createNoteInput("Keys", "8?????", "9?????", "A?????", "B?????", "D?????", "E?????");
         noteInput.setShouldConsumeEvents(false);
         midiIn.setMidiCallback(this::handleMidiIn);
         midiIn2.setMidiCallback(this::handleMidiIn2);
